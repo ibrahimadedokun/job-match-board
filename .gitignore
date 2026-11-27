@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.npm/
+.env*
+*.local
+*.tsbuildinfo
+*.backup.json
+dotnet-job-match-*.json
+
+*-job-board-import.json
