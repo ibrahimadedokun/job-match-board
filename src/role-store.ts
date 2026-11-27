@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { arrangements, emptyProfile, levels, normaliseName, regions, stages, type MatchProfile, type RoleDetails } from './match';
+import { arrangements, emptyProfile, levels, normaliseName, regions, stages, type MatchProfile, type Role, type RoleDetails } from './match';
+
+import { sameListing } from './job-discovery';
 
 export const storageKey = 'dotnet-job-match-board:v1';
 const text = (max: number) => z.string().trim().max(max);
@@ -79,6 +81,18 @@ export function saveRole(id: string, version: number, details: RoleDetails) {
     const next = { ...data, roles: [...data.roles.filter(role => role.id !== id), result.data] };
     localStorage.setItem(storageKey, JSON.stringify(next));
     return { role: result.data, data: next };
+  });
+}
+
+export function saveDiscoveredRole(role: Role) {
+  return mutate(() => {
+    const data = loadBoard();
+    const existing = data.roles.find(item => sameListing(item, role));
+    if (existing) return { role: existing, data, added: false };
+    const checked = roleSchema.parse({ ...role, version: 1 });
+    const next = { ...data, roles: [...data.roles, checked] };
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    return { role: checked, data: next, added: true };
   });
 }
 

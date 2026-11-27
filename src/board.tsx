@@ -10,8 +10,9 @@ import {
   arrangementLabels, emptyProfile, includesQuery, indexEvidence, locationMatch, missingDetails,
   rankRoles, regionLabels, stageLabels, levelLabels, weightLabels, type Role,
 } from './match';
-import { exportBoard, hasProfile, importBoard, loadBoard, storageKey, type BoardData } from './role-store';
+import { exportBoard, hasProfile, importBoard, loadBoard, saveDiscoveredRole, storageKey, type BoardData } from './role-store';
 import { Dialog, RoleEditor } from './role-editor';
+import DiscoveryPanel, { useJobDiscovery } from './discovery-panel';
 
 const filters = [
   { id: 'all', label: 'All locations' },
@@ -99,6 +100,8 @@ export default function Board() {
   const [{ roles, profile }, setData] = useState<BoardData>({ roles: [], profile: emptyProfile });
   const [selected, setSelected] = useState<string>();
   const evidenceByName = useMemo(() => indexEvidence(profile), [profile]);
+  const [view, setView] = useState<'shortlist' | 'discover'>('shortlist');
+  const discovery = useJobDiscovery();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('priority');
@@ -183,6 +186,19 @@ export default function Board() {
     setAnnouncement(`${role.company} role saved.`);
   }
 
+  async function saveListing(role: Role) {
+    const result = await saveDiscoveredRole(role);
+    setData(result.data);
+    setAnnouncement(result.added ? `${role.title} saved to your shortlist.` : 'This listing is already in your shortlist.');
+  }
+
+  function openListingRole(role: Role) {
+    setView('shortlist');
+    setFilter('all');
+    setQuery('');
+    setSelected(role.id);
+  }
+
   function selectRole(id: string) {
     setSelected(id);
     if (window.matchMedia('(max-width: 820px)').matches) {
@@ -221,7 +237,13 @@ export default function Board() {
       {loadState === 'error' && <div className="load-note" role="status"><span>The saved board could not be loaded. Check this browser’s site storage settings.</span><button className="button button-outline" onClick={refresh}>Retry</button></div>}
       <p className="sr-only" aria-live="polite">{loadState === 'loading' ? 'Loading saved roles.' : announcement}</p>
 
-      <section className="workspace" aria-labelledby="shortlist">
+      <nav className="board-views" aria-label="Job board views">
+        <button type="button" aria-pressed={view === 'shortlist'} onClick={() => setView('shortlist')}><ListChecks size={17} /> Shortlist</button>
+        <button type="button" aria-pressed={view === 'discover'} onClick={() => setView('discover')}><Search size={17} /> Discover jobs{discovery.listings.length > 0 && <span>{discovery.listings.length}</span>}</button>
+      </nav>
+      {view === 'discover' ? <DiscoveryPanel discovery={discovery} roles={roles} evidence={evidenceByName}
+        canSave={loadState === 'ready'} onSave={saveListing} onOpen={openListingRole} />
+        : <section className="workspace" aria-labelledby="shortlist">
         <div className="workspace-head"><div><h2 id="shortlist">Role shortlist</h2><p>Filter by working location or open a role to see the match breakdown.</p></div><label className="search"><Search size={17} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search roles or skills" aria-label="Search roles or skills" /></label></div>
         <div className="workspace-controls">
           <div className="filters" role="group" aria-label="Filter by location">
@@ -244,14 +266,14 @@ export default function Board() {
                 <ChevronRight className="row-chevron" size={16} />
               </button>;
             })}
-            {!roles.length && <div className="empty"><BriefcaseBusiness size={24} /><h3>No roles yet</h3><p>Add a role or import your job board data.</p><button className="button button-outline" disabled={loadState !== 'ready'} onClick={() => backupInput.current?.click()}>Import job board data</button></div>}
+            {!roles.length && <div className="empty"><BriefcaseBusiness size={24} /><h3>No roles yet</h3><p>Discover live listings, add a role, or import your job board data.</p><button className="button button-outline" disabled={loadState !== 'ready'} onClick={() => backupInput.current?.click()}>Import job board data</button></div>}
             {roles.length > 0 && !filtered.length && <div className="empty"><Search size={24} /><h3>No matching roles</h3><p>{query ? 'Try a different search or clear the filters.' : 'Roles with confirmed details for this location will appear here.'}</p><button className="button button-outline" onClick={() => { setFilter('all'); setQuery(''); }}>Clear filters</button></div>}
           </div>
           {active
             ? <RoleDetails item={active} onEdit={() => setEditor(active.role)} disabled={loadState !== 'ready'} />
             : <div className="card empty-detail"><MapPin size={24} /><h3>No role selected</h3><p>{roles.length ? 'Choose another location filter to review a role.' : 'Role details and scores will appear here.'}</p></div>}
         </div>
-      </section>
+      </section>}
     </main>
     <footer className="wrap footer">
       <div><span><HardDrive size={13} /> Roles and edits are saved in this browser.</span><p role="status">{backupMessage}</p></div>
